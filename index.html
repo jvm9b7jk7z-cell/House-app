@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>家用資產清單管理系統</title>
+  <!-- 引入 Tailwind CSS 讓畫面好看 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen pb-12 text-gray-800">
+
+  <!-- 導覽列 -->
+  <header class="bg-blue-600 text-white shadow-md py-4 px-6 mb-8 print:hidden">
+    <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+      <h1 class="text-2xl font-bold tracking-wide">🏠 家用物品與資產管理</h1>
+      <div class="flex gap-2">
+        <button onclick="exportData()" class="bg-blue-500 hover:bg-blue-700 text-white px-3 py-1.5 rounded text-sm transition">
+          📤 匯出資料 (Backup)
+        </button>
+        <label class="bg-green-500 hover:bg-green-700 text-white px-3 py-1.5 rounded text-sm cursor-pointer transition">
+          📥 匯入資料
+          <input type="file" id="importFile" accept=".json" onchange="importData(event)" class="hidden">
+        </label>
+        <button onclick="window.print()" class="bg-gray-700 hover:bg-gray-900 text-white px-3 py-1.5 rounded text-sm transition">
+          🖨️ 列印報告
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-3 gap-8">
+    
+    <!-- 左側：新增物品表單 (列印時隱藏) -->
+    <section class="bg-white p-6 rounded-lg shadow-sm border border-gray-200 h-fit print:hidden">
+      <h2 class="text-xl font-semibold mb-4 text-gray-700 border-b pb-2">新增物品</h2>
+      <form id="itemForm" onsubmit="saveItem(event)" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">物品名稱 *</label>
+          <input type="text" id="itemName" required class="w-full border border-gray-300 rounded px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+        </div>
+        
+        <div>
+          <label class="block text-sm font-medium mb-1">存放房間 (分類) *</label>
+          <select id="itemRoom" required class="w-full border border-gray-300 rounded px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+            <option value="客廳">客廳</option>
+            <option value="廚房">廚房</option>
+            <option value="主臥室">主臥室</option>
+            <option value="次臥室">次臥室</option>
+            <option value="浴室">浴室</option>
+            <option value="書房">書房</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">購買日期</label>
+            <input type="date" id="itemDate" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">預估價值 (元)</label>
+            <input type="number" id="itemValue" placeholder="0" class="w-full border border-gray-300 rounded px-3 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">序號 (S/N)</label>
+            <input type="text" id="itemSerial" placeholder="編號" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">保固資訊</label>
+            <input type="text" id="itemWarranty" placeholder="例如：2年保固" class="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">物品照片</label>
+          <input type="file" id="itemPhoto" accept="image/*" class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+        </div>
+
+        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition">
+          ➕ 新增至清單
+        </button>
+      </form>
+    </section>
+
+    <!-- 右側：清單與搜尋展示區 -->
+    <section class="lg:col-span-2 space-y-6">
+      
+      <!-- 搜尋與統計欄 (列印時隱藏) -->
+      <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex flex-col md:flex-row justify-between items-center gap-4 print:hidden">
+        <div class="w-full md:w-1/2">
+          <input type="text" id="searchBar" oninput="renderItems()" placeholder="🔍 搜尋名稱、序號、房間..." class="w-full border border-gray-300 rounded px-4 py-2 outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <div class="text-right w-full md:w-auto">
+          <span class="text-gray-500">資產總計：</span>
+          <span id="totalValue" class="text-xl font-bold text-blue-600">NT$ 0</span>
+        </div>
+      </div>
+
+      <!-- 房間分組清單 -->
+      <div id="roomsContainer" class="space-y-6">
+        <!-- JavaScript 會動態在這裡生成各房間的清單 -->
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // 初始化資料（從 localStorage 讀取，若無則為空陣列）
+    let inventory = JSON.parse(localStorage.getItem('house_inventory')) || [];
+
+    // 儲存新物品
+    function saveItem(e) {
+      e.preventDefault();
+
+      const name = document.getElementById('itemName').value;
+      const room = document.getElementById('itemRoom').value;
+      const date = document.getElementById('itemDate').value;
+      const value = parseFloat(document.getElementById('itemValue').value) || 0;
+      const serial = document.getElementById('itemSerial').value;
+      const warranty = document.getElementById('itemWarranty').value;
+      const photoInput = document.getElementById('itemPhoto');
+
+      const newItem = {
+        id: Date.now(),
+        name,
+        room,
+        date,
+        value,
+        serial,
+        warranty,
+        photo: ""
+      };
+
+      // 處理照片轉換為 Base64 格式儲存
+      if (photoInput.files && photoInput.files[0]) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+          newItem.photo = event.target.result;
+          inventory.push(newItem);
+          saveAndRefresh();
+        };
+        reader.readAsDataURL(photoInput.files[0]);
+      } else {
+        inventory.push(newItem);
+        saveAndRefresh();
+      }
+
+      document.getElementById('itemForm').reset();
+    }
+
+    // 儲存資料並刷新畫面
+    function saveAndRefresh() {
+      localStorage.setItem('house_inventory', JSON.stringify(inventory));
+      renderItems();
+    }
+
+    // 刪除物品
+    function deleteItem(id) {
+      if (confirm('確定要刪除這項物品嗎？')) {
+        inventory = inventory.filter(item => item.id !== id);
+        saveAndRefresh();
+      }
+    }
+
+    // 渲染（繪製）清單畫面
+    function renderItems() {
+      const searchTerm = document.getElementById('searchBar').value.toLowerCase();
+      const container = document.getElementById('roomsContainer');
+      container.innerHTML = '';
+
+      // 過濾搜尋條件
+      const filtered = inventory.filter(item => {
+        return item.name.toLowerCase().includes(searchTerm) || 
+               item.room.toLowerCase().includes(searchTerm) || 
+               item.serial.toLowerCase().includes(searchTerm);
+      });
+
+      // 計算總價值
+      const total = filtered.reduce((sum, item) => sum + item.value, 0);
+      document.getElementById('totalValue').innerText = `NT$ ${total.toLocaleString()}`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="text-center py-12 text-gray-400 bg-white rounded-lg border">目前無任何物品，請於左側新增！</div>`;
+        return;
+      }
+
+      // 按房間分組
+      const roomsGroup = {};
+      filtered.forEach(item => {
+        if (!roomsGroup[item.room]) {
+          roomsGroup[item.room] = [];
+        }
+        roomsGroup[item.room].push(item);
+      });
+
+      // 產生每個房間的區塊
+      for (const room in roomsGroup) {
+        const roomSection = document.createElement('div');
+        roomSection.className = "bg-white p-6 rounded-lg shadow-sm border border-gray-200 break-inside-avoid";
+        
+        let itemsHTML = '';
+        roomsGroup[room].forEach(item => {
+          const photoHTML = item.photo 
+            ? `<img src="${item.photo}" class="w-16 h-16 object-cover rounded border mr-4">`
+            : `<div class="w-16 h-16 bg-gray-100 flex items-center justify-center text-xs text-gray-400 rounded border mr-4">無照片</div>`;
+
+          itemsHTML += `
+            <div class="flex items-center justify-between p-3 hover:bg-gray-50 rounded border-b last:border-none">
+              <div class="flex items-center">
+                ${photoHTML}
+                <div>
+                  <h4 class="font-bold text-gray-800">${item.name}</h4>
+                  <p class="text-xs text-gray-500">
+                    ${item.date ? `📅 購於: ${item.date}` : ''} 
+                    ${item.serial ? ` | 🔢 序號: ${item.serial}` : ''} 
+                    ${item.warranty ? ` | 🛡️ 保固: ${item.warranty}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-4">
+                <span class="font-semibold text-blue-600">NT$ ${item.value.toLocaleString()}</span>
+                <button onclick="deleteItem(${item.id})" class="text-red-500 hover:text-red-700 text-sm font-semibold print:hidden">
+                  刪除
+                </button>
+              </div>
+            </div>
+          `;
+        });
+
+        roomSection.innerHTML = `
+          <h3 class="text-lg font-bold text-gray-700 mb-3 border-b-2 border-blue-500 pb-1 flex justify-between">
+            <span>🚪 ${room}</span>
+            <span class="text-sm font-normal text-gray-500">共 ${roomsGroup[room].length} 件物品</span>
+          </h3>
+          <div class="divide-y">
+            ${itemsHTML}
+          </div>
+        `;
+        container.appendChild(roomSection);
+      }
+    }
+
+    // 匯出 JSON 資料
+    function exportData() {
+      if (inventory.length === 0) {
+        alert("目前清單中沒有任何資料可以匯出喔！");
+        return;
+      }
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(inventory));
+      const downloadAnchor = document.createElement('a');
+      downloadAnchor.setAttribute("href", dataStr);
+      downloadAnchor.setAttribute("download", `家用資產備份_${new Date().toISOString().slice(0,10)}.json`);
+      document.body.appendChild(downloadAnchor);
+      downloadAnchor.click();
+      downloadAnchor.remove();
+    }
+
+    // 匯入 JSON 資料
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (Array.isArray(imported)) {
+            if (confirm("匯入將會覆蓋目前的清單，確定要繼續嗎？")) {
+              inventory = imported;
+              saveAndRefresh();
+              alert("資料匯入成功！");
+            }
+          } else {
+            alert("檔案格式不正確。");
+          }
+        } catch (err) {
+          alert("解析檔案時發生錯誤。");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // 網頁開啟時第一次繪製
+    renderItems();
+  </script>
+</body>
+</html>
